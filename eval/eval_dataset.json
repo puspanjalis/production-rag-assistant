@@ -8,5 +8,25 @@
     "question": "What is the documented incident response SLA?",
     "must_contain": ["4 hours", "incident"],
     "source": "operations_handbook.md"
+  },
+  {
+    "question": "How long must triage be completed for P1 incidents?",
+    "must_contain": ["15 minutes"],
+    "source": "operations_handbook.md"
+  },
+  {
+    "question": "What encryption standard is required for data at rest?",
+    "must_contain": ["AES-256"],
+    "source": "security_guidelines.md"
+  },
+  {
+    "question": "How often must encryption keys be rotated?",
+    "must_contain": ["quarterly"],
+    "source": "security_guidelines.md"
+  },
+  {
+    "question": "What is the postmortem deadline for incidents?",
+    "must_contain": ["5 business days"],
+    "source": "operations_handbook.md"
   }
 ]

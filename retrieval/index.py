@@ -1,3 +1,22 @@
+"""
+HybridRetriever — BM25 + TF-IDF cosine similarity, fused with linear interpolation.
+
+Embedding strategy
+------------------
+By default this module uses a pure-Python TF-IDF cosine scorer as the
+"vector" component.  This is intentional for zero-dependency operation:
+no GPU, no OpenAI key, no sentence-transformers download required.
+
+To upgrade to real dense embeddings (sentence-transformers or OpenAI),
+replace `_tfidf_cosine` with an embedding lookup and inner-product search.
+The rest of the pipeline (BM25, fusion, reranking) is embedding-model agnostic.
+
+Fusion
+------
+hybrid_score = alpha * bm25_norm + (1 - alpha) * vector_norm
+where both components are min-max normalised to [0, 1].
+Default alpha=0.55 (slightly BM25-weighted).
+"""
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -18,17 +37,17 @@ class ScoredChunk:
 class HybridRetriever:
     def __init__(self, chunks: list[DocumentChunk]):
         if not chunks:
-            raise ValueError("No chunks provided")
+            raise ValueError("Cannot build index: chunk list is empty.")
         self.chunks = chunks
         self.tokens = [c.text.lower().split() for c in chunks]
-        self.doc_freq = defaultdict(int)
+        self.doc_freq: dict[str, int] = defaultdict(int)
         for toks in self.tokens:
             for term in set(toks):
                 self.doc_freq[term] += 1
         self.avgdl = sum(len(toks) for toks in self.tokens) / len(self.tokens)
         self.tf = [Counter(toks) for toks in self.tokens]
 
-    def search(self, query: str, top_k: int = 8, alpha: float = 0.5) -> list[ScoredChunk]:
+    def search(self, query: str, top_k: int = 8, alpha: float = 0.55) -> list[ScoredChunk]:
         query_terms = query.lower().split()
         bm25_scores = [self._bm25_score(query_terms, i) for i in range(len(self.chunks))]
         vector_scores = [self._tfidf_cosine(query_terms, i) for i in range(len(self.chunks))]
@@ -37,7 +56,12 @@ class HybridRetriever:
         vector_norm = _min_max_norm(vector_scores)
         hybrid_scores = [alpha * b + (1 - alpha) * v for b, v in zip(bm25_norm, vector_norm)]
 
-        top_indices = sorted(range(len(self.chunks)), key=lambda i: hybrid_scores[i], reverse=True)[:top_k]
+        top_indices = sorted(
+            range(len(self.chunks)),
+            key=lambda i: hybrid_scores[i],
+            reverse=True,
+        )[:top_k]
+
         return [
             ScoredChunk(
                 chunk=self.chunks[i],
@@ -63,13 +87,16 @@ class HybridRetriever:
         return score
 
     def _tfidf_cosine(self, query_terms: list[str], idx: int) -> float:
+        """
+        TF-IDF cosine similarity between query and document.
+        Serves as a lightweight proxy for dense vector similarity.
+        """
         n_docs = len(self.tokens)
         q_counts = Counter(query_terms)
         d_counts = self.tf[idx]
         terms = set(q_counts) | set(d_counts)
 
-        q_vec = []
-        d_vec = []
+        q_vec, d_vec = [], []
         for term in terms:
             df = self.doc_freq.get(term, 0) or 1
             idf = log((n_docs + 1) / (df + 1)) + 1
@@ -85,8 +112,7 @@ class HybridRetriever:
 
 
 def _min_max_norm(values: list[float]) -> list[float]:
-    low = min(values)
-    high = max(values)
+    low, high = min(values), max(values)
     if low == high:
-        return [0.0 for _ in values]
+        return [0.0] * len(values)
     return [(v - low) / (high - low) for v in values]

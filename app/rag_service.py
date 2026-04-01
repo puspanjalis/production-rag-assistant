@@ -1,7 +1,16 @@
+"""
+ProductionRAGAssistant — the main orchestration class.
+
+Pipeline: ingest_directory -> HybridRetriever.search -> CrossEncoderReranker.rerank
+          -> grounded answer with source citations
+"""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import os
+from dataclasses import dataclass, field
 from pathlib import Path
+
+from loguru import logger
 
 from ingestion.pipeline import ingest_directory
 from retrieval.index import HybridRetriever
@@ -19,25 +28,43 @@ class Citation:
 @dataclass(slots=True)
 class RAGAnswer:
     answer: str
-    citations: list[Citation]
+    citations: list[Citation] = field(default_factory=list)
 
 
 class ProductionRAGAssistant:
     def __init__(self, docs_dir: Path):
         self.docs_dir = docs_dir
+        logger.info(f"Ingesting documents from {docs_dir} ...")
         self.chunks = ingest_directory(docs_dir)
+        logger.info(f"Ingested {len(self.chunks)} chunks")
+
+        if not self.chunks:
+            raise ValueError(f"No supported documents found in {docs_dir}")
+
         self.retriever = HybridRetriever(self.chunks)
         self.reranker = CrossEncoderReranker()
 
-    def ask(self, question: str) -> RAGAnswer:
-        retrieved = self.retriever.search(question, top_k=10, alpha=0.55)
-        reranked = self.reranker.rerank(question, retrieved, top_k=5)
+    def ask(self, question: str, top_k: int = 5) -> RAGAnswer:
+        alpha = float(os.getenv("HYBRID_ALPHA", "0.55"))
+        top_k_retrieve = int(os.getenv("TOP_K_RETRIEVE", "10"))
 
-        bullets = [f"- {item.chunk.text[:220]}..." for item in reranked]
+        retrieved = self.retriever.search(question, top_k=top_k_retrieve, alpha=alpha)
+        reranked = self.reranker.rerank(question, retrieved, top_k=top_k)
+
+        if not reranked:
+            return RAGAnswer(
+                answer="No grounded evidence found in the indexed documents for this question.",
+                citations=[],
+            )
+
+        context_lines = [
+            f"[{i+1}] ({item.chunk.source}, page {item.chunk.page or 'N/A'})\n{item.chunk.text[:400]}"
+            for i, item in enumerate(reranked)
+        ]
         answer = (
-            "Grounded summary based on retrieved documents:\n"
-            + "\n".join(bullets)
-            + "\n\nNote: This answer is extractive and grounded in cited context."
+            f"Based on the indexed documents:\n\n"
+            + "\n\n".join(context_lines)
+            + "\n\n[Answer is extractive and grounded in the cited passages above.]"
         )
 
         citations = [
