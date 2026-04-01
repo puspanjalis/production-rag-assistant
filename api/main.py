@@ -4,41 +4,34 @@ import shutil
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
 
-from app.rag_service import ProductionRAGAssistant
+from core.rag_engine import answer, load_documents
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "uploads"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+BASE = Path(__file__).resolve().parents[1]
+DATA = BASE / 'data'
+DATA.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="Production RAG Assistant", version="1.0.0")
-assistant: ProductionRAGAssistant | None = None
-
-
-class AskResponse(BaseModel):
-    answer: str
-    citations: list[dict]
+app = FastAPI(title='production-rag-assistant')
+INDEX: list = []
 
 
-@app.post("/upload")
-async def upload_document(file: UploadFile = File(...)) -> dict:
-    path = DATA_DIR / file.filename
-    with path.open("wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    return {"status": "ok", "file": file.filename}
+@app.post('/upload')
+async def upload(file: UploadFile = File(...)) -> dict:
+    target = DATA / file.filename
+    with target.open('wb') as f:
+        shutil.copyfileobj(file.file, f)
+    return {'status': 'uploaded', 'file': file.filename}
 
 
-@app.post("/reindex")
+@app.post('/reindex')
 def reindex() -> dict:
-    global assistant
-    assistant = ProductionRAGAssistant(DATA_DIR)
-    return {"status": "ok", "chunks": len(assistant.chunks)}
+    global INDEX
+    INDEX = load_documents(DATA)
+    return {'status': 'indexed', 'chunks': len(INDEX)}
 
 
-@app.post("/ask", response_model=AskResponse)
-def ask(question: str = Form(...)) -> AskResponse:
-    if assistant is None:
-        raise HTTPException(status_code=400, detail="Index is empty. Upload docs and call /reindex first.")
-    result = assistant.ask(question)
-    citations = [c.__dict__ for c in result.citations]
-    return AskResponse(answer=result.answer, citations=citations)
+@app.post('/ask')
+def ask(question: str = Form(...)) -> dict:
+    if not INDEX:
+        raise HTTPException(status_code=400, detail='Index empty. Upload docs and call /reindex.')
+    return answer(question, INDEX)

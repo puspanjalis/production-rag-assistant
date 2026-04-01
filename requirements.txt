@@ -1,11 +1,6 @@
 fastapi
 uvicorn
 streamlit
-pydantic
-python-multipart
-pypdf
-python-docx
-sentence-transformers
+requests
 pytest
-httpx
-ruff
+python-multipart

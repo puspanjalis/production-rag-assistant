@@ -3,31 +3,31 @@ from __future__ import annotations
 import requests
 import streamlit as st
 
-API_BASE = st.sidebar.text_input("API URL", value="http://localhost:8000")
+st.set_page_config(page_title='Production RAG Assistant', layout='wide')
+st.title('📚 Production RAG Assistant')
+st.caption('Interactive Ask-My-Docs app with grounded citations.')
 
-st.title("Production RAG Assistant")
-st.caption("Upload documents, reindex, then ask grounded questions.")
+api = st.sidebar.text_input('API URL', 'http://localhost:8000')
 
-uploaded = st.file_uploader("Upload PDF, DOCX, or Markdown", type=["pdf", "docx", "md", "txt"])
-if uploaded and st.button("Upload"):
-    files = {"file": (uploaded.name, uploaded.getvalue(), uploaded.type or "application/octet-stream")}
-    resp = requests.post(f"{API_BASE}/upload", files=files, timeout=60)
-    st.json(resp.json())
+uploaded = st.file_uploader('Upload .md or .txt docs', type=['md', 'txt'])
+if uploaded and st.button('Upload file'):
+    files = {'file': (uploaded.name, uploaded.getvalue(), 'text/plain')}
+    res = requests.post(f'{api}/upload', files=files, timeout=30)
+    st.success(res.json())
 
-if st.button("Reindex"):
-    resp = requests.post(f"{API_BASE}/reindex", timeout=300)
-    st.json(resp.json())
+if st.button('Reindex documents'):
+    res = requests.post(f'{api}/reindex', timeout=60)
+    st.info(res.json())
 
-question = st.text_area("Question", placeholder="What are the SOC2 control requirements?")
-if st.button("Ask") and question.strip():
-    resp = requests.post(f"{API_BASE}/ask", data={"question": question}, timeout=300)
-    data = resp.json()
-    st.subheader("Answer")
-    st.write(data.get("answer", ""))
-    st.subheader("Citations")
-    for citation in data.get("citations", []):
-        st.markdown(
-            f"- **{citation['source']}** (page: {citation.get('page')})  \n"
-            f"  id: `{citation['id']}`  \n"
-            f"  snippet: {citation['snippet']}"
-        )
+question = st.text_area('Ask a question', placeholder='What is the incident response SLA?')
+if st.button('Ask') and question.strip():
+    res = requests.post(f'{api}/ask', data={'question': question}, timeout=60)
+    if res.status_code >= 400:
+        st.error(res.text)
+    else:
+        body = res.json()
+        st.subheader('Answer')
+        st.write(body['answer'])
+        st.subheader('Citations')
+        for c in body['citations']:
+            st.markdown(f"- **{c['source']}** (`{c['id']}`)  \n{c['snippet']}")
