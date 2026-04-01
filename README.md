@@ -210,3 +210,6 @@ All thresholds and tuning knobs live in `.env`:
 
 **Puspanjali Sarma** — Senior Manager AI Engineering, ServiceNow
 [LinkedIn](https://linkedin.com/in/puspanjali-sarma) · [GitHub](https://github.com/puspanjalis)
+
+---
+![RAG Quality Gate](https://github.com/puspanjalis/production-rag-assistant/actions/workflows/eval.yml/badge.svg)
