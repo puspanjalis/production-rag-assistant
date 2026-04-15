@@ -4,7 +4,7 @@ uvicorn[standard]==0.29.0
 python-multipart==0.0.9
 
 # Frontend
-streamlit==1.35.0
+streamlit==1.54.0
 requests==2.32.3
 
 # Document loaders
