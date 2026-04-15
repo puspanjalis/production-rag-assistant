@@ -5,7 +5,7 @@ python-multipart==0.0.9
 
 # Frontend
 streamlit==1.35.0
-requests==2.32.3
+requests==2.33.0
 
 # Document loaders
 pypdf==4.2.0
