@@ -20,7 +20,7 @@ ragas==0.1.9
 datasets==2.19.2
 
 # Utilities
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 loguru==0.7.2
 pydantic==2.7.3
 
